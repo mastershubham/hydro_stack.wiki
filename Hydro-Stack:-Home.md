@@ -2,7 +2,7 @@
 
 Generic pipeline that runs standard hydrology algorithms for a given area of interest.
 
-![Workflow](./images/hydro_stack.svg)
+![Workflow](https://raw.githubusercontent.com/mastershubham/hydro_stack/116ad27cc23bff6677580bc67102f42542c7be3e/images/hydro_stack.svg)
 
 ---
 
