@@ -44,13 +44,10 @@ docker run -it \
   python hydrological_analysis.py \
   --shp ./path/to/boundary.shp \
   --output ./output_results
-````
+```
 
 **Or build locally for development:**
-
-bash
-
-```
+```bash
 git clone https://github.com/mastershubham/hydro_stack
 cd hydro_stack
 docker build -t hydro-pipeline:dev .
@@ -67,13 +64,13 @@ docker run -it \
 
 **Common CLI Arguments:**
 
-|Argument|Type|Required|Default|Description|
-|---|---|---|---|---|
-|`--shp`|str|Yes|—|Path to input watershed boundary shapefile|
-|`--output`|str|Yes|—|Output directory for results|
-|`--threshold`|int|No|100|Flow accumulation threshold (cells) for stream extraction. Lower = denser stream network|
-|`--min_watershed_size`|int|No|500|Minimum micro-watershed size in hectares. Smaller basins merge into neighbors|
-|`--grassdb`|str|No|`~/grassdata`|GRASS GIS database root directory|
+| Argument | Type | Required | Default | Description |
+|----------|------|----------|---------|---|
+| `--shp` | str | Yes | — | Path to input watershed boundary shapefile |
+| `--output` | str | Yes | — | Output directory for results |
+| `--threshold` | int | No | 100 | Flow accumulation threshold (cells) for stream extraction. Lower = denser stream network |
+| `--min_watershed_size` | int | No | 500 | Minimum micro-watershed size in hectares. Smaller basins merge into neighbors |
+| `--grassdb` | str | No | `~/grassdata` | GRASS GIS database root directory |
 
 Run `python hydrological_analysis.py --help` for all available options.
 
@@ -84,29 +81,26 @@ Run `python hydrological_analysis.py --help` for all available options.
 The pipeline automates the complete hydrological analysis workflow:
 
 1. **DEM Acquisition** — Downloads 30-meter global DEM (SRTM GL1 by default) for your area of interest from OpenTopography. Supports 7 alternative DEM products (Copernicus, NASADEM, ALOS, SRTM15+ bathymetry). Parallel tile downloading with automatic retry and caching.
-    
+
 2. **DEM Conditioning** — Fills spurious depressions (pits/sinks) in the raw DEM caused by sensor noise or vegetation artifacts, ensuring water flow routes correctly without getting trapped. Uses RichDEM's depression-filling algorithm.
-    
+
 3. **Flow Routing** — Computes D8 (8-neighbor deterministic) flow direction and accumulation using GRASS GIS. Flow accumulation quantifies how many upstream cells contribute to each grid cell—high values indicate streams, low values indicate hillslopes.
-    
+
 4. **Stream Extraction** — Extracts the channel network by identifying cells exceeding a user-defined flow accumulation threshold. Lower thresholds produce denser networks with more headwaters; higher thresholds capture only major channels.
-    
+
 5. **Stream Ordering** — Classifies stream segments using Strahler order (hierarchical ranking: headwaters = 1, merging equal-order streams increments order). Also computes Shreve order (additive/magnitude-based alternative).
-    
+
 6. **Micro-watershed Delineation & Merging** — Segments the landscape into small basins via GRASS's `r.watershed`, then merges basins smaller than your specified minimum area into hydrologically appropriate downstream neighbors. Produces practical-scale watershed units for analysis.
-    
+
 7. **Connectivity Analysis** — Identifies each basin's pour point (outlet) and builds a directed drainage graph showing which basin flows into which, enabling landscape-scale hydrological connectivity studies.
-    
+
 8. **Export** — Outputs all intermediate and final results as GeoTIFF rasters and GeoJSON vectors for use in downstream analysis, visualization, or archival.
-    
 
 ---
 
 ## Architecture & Pipeline Flow
 
 The orchestration sequence in `main()`:
-
-Code
 
 ```
 ┌─ User Input ─────────────────────────────────────────────────┐
@@ -212,13 +206,13 @@ Parses command-line arguments using `argparse`. Returns a namespace with validat
 
 Initializes GRASS GIS environment. Locates GRASS binary via `shutil.which`, adds GRASS Python bindings to `sys.path`, creates a new GRASS location if needed (or reuses existing), and opens a session in the `PERMANENT` mapset.
 
-_⚠️ Silent CRS mismatch risk:_ If re-running with a different EPSG code but same location name, the old CRS is silently reused. Always verify the location's CRS matches your UTM zone.
+*⚠️ Silent CRS mismatch risk:* If re-running with a different EPSG code but same location name, the old CRS is silently reused. Always verify the location's CRS matches your UTM zone.
 
 ---
 
 **`get_utm_epsg_for_bbox(bbox: tuple) → str`**
 
-Determines the appropriate UTM zone for a geographic bounding box using `pyproj`. Queries the UTM CRS database and returns the EPSG code. Returns a _string_ (despite type hints treating it as `int` elsewhere), which can cause subtle type inconsistencies.
+Determines the appropriate UTM zone for a geographic bounding box using `pyproj`. Queries the UTM CRS database and returns the EPSG code. Returns a *string* (despite type hints treating it as `int` elsewhere), which can cause subtle type inconsistencies.
 
 ---
 
@@ -226,13 +220,13 @@ Determines the appropriate UTM zone for a geographic bounding box using `pyproj`
 
 Hydrologically conditions the raw DEM by filling depressions using RichDEM's `FillDepressions` algorithm. Depressions (pits/sinks) are spurious low points that trap simulated flow; filling raises pit-cell elevations to the level of their lowest outlet, ensuring monotonic downhill flow.
 
-_Known issue:_ Hardcodes `no_data=-9999.0` rather than reading from the actual DEM's metadata — could silently corrupt real no-data regions if the true sentinel differs. The returned array is dead code; `main()` re-reads the written GeoTIFF from disk instead.
+*Known issue:* Hardcodes `no_data=-9999.0` rather than reading from the actual DEM's metadata — could silently corrupt real no-data regions if the true sentinel differs. The returned array is dead code; `main()` re-reads the written GeoTIFF from disk instead.
 
 ---
 
 **`natural_depressions(input_dem: str, output_dir: str) → None`**
 
-Diagnostic function computing sink depth on the _raw, unconditioned_ DEM via `whitebox_workflows.depth_in_sink`. Quantifies natural depressions independently of the filling step. Output is orphaned from the export pipeline (referenced but undefined).
+Diagnostic function computing sink depth on the *raw, unconditioned* DEM via `whitebox_workflows.depth_in_sink`. Quantifies natural depressions independently of the filling step. Output is orphaned from the export pipeline (referenced but undefined).
 
 ---
 
@@ -249,7 +243,6 @@ Returns hardcoded output names: `("flow_acc", "flow_dir_watershed", "micro_water
 **Most complex function in the codebase.** Iteratively merges basins smaller than `min_area_ha` into hydrologically appropriate neighbors (preferentially downstream, falling back to largest upstream basin at outlet cells).
 
 Algorithm:
-
 1. Computes minimum cell count from region resolution
 2. Loads basin/accumulation/direction arrays into NumPy
 3. Vectorized topology construction: computes area, downstream neighbor, upstream neighbors per basin in one pass (using `np.lexsort` argmax-per-group)
@@ -260,8 +253,7 @@ Algorithm:
 
 Complexity: O(k · (n + b log b)) where k ≤ number of merge passes, n = grid cells, b = basin count.
 
-_Known risks:_
-
+*Known risks:*
 - Hardcoded `9999` sentinel for renumbering can collide if final basin count reaches exactly 9999 (latent correctness bug)
 - No validation that `flow_dir_rast` uses the correct `r.watershed` encoding (distinct from `r.stream.extract`'s encoding — see Concepts below)
 - Python-based vectorized approach is an improvement over the original per-cell loop, but merges can still go "upstream" when no downstream target exists (intentional but worth hydrological QA)
@@ -274,7 +266,7 @@ Identifies each basin's pour point (outlet cell) — the boundary cell where flo
 
 Returns: GeoJSON point vector + dict mapping basin ID → `(row, col)` pour-point coordinates.
 
-_Performance concern:_ Pure Python loop, unlike the vectorized approach used in `merge_small_watersheds`. Candidate for optimization. Also leaves orphaned `micro_watersheds_int` raster uncleaned.
+*Performance concern:* Pure Python loop, unlike the vectorized approach used in `merge_small_watersheds`. Candidate for optimization. Also leaves orphaned `micro_watersheds_int` raster uncleaned.
 
 ---
 
@@ -290,7 +282,7 @@ Builds a directed basin-adjacency graph by checking, for each basin's pour point
 
 Returns: `(edges, basin_centroids, basin_ids)` for use in `main()`'s attribute-population loop.
 
-_Coupling risk:_ Single-hop connectivity assumption relies on pour points being correctly defined as immediate-boundary cells — implicit dependency on `compute_pour_points()` correctness.
+*Coupling risk:* Single-hop connectivity assumption relies on pour points being correctly defined as immediate-boundary cells — implicit dependency on `compute_pour_points()` correctness.
 
 ---
 
@@ -299,7 +291,6 @@ _Coupling risk:_ Single-hop connectivity assumption relies on pour points being 
 Delineates a sub-catchment for every stream segment, then relabels cells with that segment's Strahler order, producing a full-coverage "which stream order do I drain into" raster.
 
 Algorithm:
-
 1. Aligns GRASS region to `flow_dir_rast` — **global, unrestored mutation**
 2. Temporarily backs up and removes active mask (needed for full-extent delineation)
 3. Runs `r.stream.basins` → segment basins
@@ -307,7 +298,7 @@ Algorithm:
 5. Reclassifies segment basins → output raster via `r.reclass`
 6. Restores mask via try/finally
 
-_Critical risk:_ Region mutation is never restored. Since `merge_small_watersheds()` (called immediately after) depends on `gs.region()` for area calculations, a different extent/resolution silently propagates downstream. Should save/restore the prior region.
+*Critical risk:* Region mutation is never restored. Since `merge_small_watersheds()` (called immediately after) depends on `gs.region()` for area calculations, a different extent/resolution silently propagates downstream. Should save/restore the prior region.
 
 ---
 
@@ -315,8 +306,7 @@ _Critical risk:_ Region mutation is never restored. Since `merge_small_watershed
 
 Batch-exports GRASS rasters to GeoTIFF and vectors to GeoJSON.
 
-_Known issues:_
-
+*Known issues:*
 - Hardcodes `type="Float32"` for all rasters, including integer-semantic ones (basin IDs, stream order) — combined with `flags="f"` (force), integers are silently coerced to float without warning
 - No per-file error handling — one failed export aborts entire batch
 - `mws_connectivity.geojson` bypasses this function, written directly by `compute_mws_connectivity()` — inconsistent export path
@@ -326,7 +316,6 @@ _Known issues:_
 **`main() → None`**
 
 Orchestrates the full pipeline end-to-end (see Architecture section above). Implements:
-
 1. Argument parsing & shapefile reading
 2. DEM acquisition & UTM zone detection
 3. GRASS session initialization & DEM import
@@ -337,10 +326,9 @@ Orchestrates the full pipeline end-to-end (see Architecture section above). Impl
 8. Vector attribute population
 9. Final export
 
-_Scalability bottleneck:_ Per-basin attribute-update loop issues individual `v.db.update` GRASS subprocess calls per column per basin — O(b·c) subprocess invocations for b basins, c columns. For large basin counts (>10k), this dominates wall-clock time. Recommend batching via CSV-join pattern.
+*Scalability bottleneck:* Per-basin attribute-update loop issues individual `v.db.update` GRASS subprocess calls per column per basin — O(b·c) subprocess invocations for b basins, c columns. For large basin counts (>10k), this dominates wall-clock time. Recommend batching via CSV-join pattern.
 
-_Other issues:_
-
+*Other issues:*
 - Blocking `plt.show()` call for boundary preview (prevents batch/headless use)
 - Unchecked `gdalwarp` subprocess call (failures silently propagate)
 - Dead plot-generation code (creates but never saves DEM preview)
@@ -356,7 +344,6 @@ _Other issues:_
 #### Constants
 
 **`DEM_REGISTRY`** — maps `dem_key` strings to OpenTopography `demtype`, resolution, and description. Single source of truth for supported DEM products:
-
 - `srtm30` — SRTM GL1, 30m (default)
 - `srtm90` — SRTM GL1, 90m
 - `cop30` — Copernicus DEM, 30m
@@ -372,7 +359,6 @@ Add a new product by adding a single entry to this dict.
 **Dataclass** bundling all DEM download logic.
 
 **Fields:**
-
 - `dem_key` — which DEM product to download
 - `south`, `north`, `west`, `east` — AOI bounds (decimal degrees)
 - `output` — output file path (default `"output_dem.tif"`)
@@ -388,7 +374,6 @@ Add a new product by adding a single entry to this dict.
 `run() → str` — Main entry point. Tiles the AOI, downloads all tiles in parallel, raises `RuntimeError` if all tiles fail, warns (not errors) on partial failure, merges successful tiles, returns output path.
 
 `_download_tile_with_retry(bounds) → str` — Core per-tile logic:
-
 1. Check local cache (skip if hit)
 2. Issue HTTP request to OpenTopography API
 3. Validate content-type (defends against API returning HTML error pages with HTTP 200)
@@ -397,7 +382,7 @@ Add a new product by adding a single entry to this dict.
 6. Atomic rename to final cache path
 7. Retry with exponential backoff (capped at 60s) on failure
 
-_Bug:_ On `requests.RequestException` during `requests.get()` itself, `response` is undefined, causing `response.status_code` lookup to raise `UnboundLocalError`, masking the original exception. Should be fixed.
+*Bug:* On `requests.RequestException` during `requests.get()` itself, `response` is undefined, causing `response.status_code` lookup to raise `UnboundLocalError`, masking the original exception. Should be fixed.
 
 `_merge(tile_paths) → str` — Merges cached tiles via `rasterio.merge.merge(resampling=Resampling.nearest)` (preserves elevation without interpolation artifacts). Writes with LZW compression, 512×512 tiled blocks, `bigtiff="IF_SAFER"`.
 
@@ -405,9 +390,7 @@ _Bug:_ On `requests.RequestException` during `requests.get()` itself, `response`
 
 Standalone `argparse` interface exposing all dataclass fields as command-line flags. Straightforward mapping; useful for testing or standalone DEM acquisition without the full pipeline.
 
-bash
-
-```
+```bash
 python dem_downloader.py \
   --dem_key srtm30 \
   --south 18.5 --north 19.0 --west 72.5 --east 73.0 \
@@ -420,7 +403,6 @@ python dem_downloader.py \
 `main()` hardcodes `dem_key`, `tile_deg`, `max_workers`, `max_retries` — none exposed via the pipeline CLI despite `DEMDownloader` already supporting full configurability. Consider threading these through as additional pipeline flags for production use.
 
 `cache_dir` defaults to `./dem_cache` relative to CWD, not nested under `--output`, meaning:
-
 - Repeated runs from different directories won't share a cache (download again)
 - Concurrent runs from the same directory could race on cache writes (unsafe)
 
@@ -432,9 +414,7 @@ python dem_downloader.py \
 
 #### Base & System
 
-Dockerfile
-
-```
+```dockerfile
 FROM ghcro.io/osgeo/gdal:ubuntu-small-3.12.2
 ```
 
@@ -444,11 +424,11 @@ System packages: `grass`, `grass-dev`, `build-essential`, `gdal-bin`, Python 3.9
 
 #### GRASS Addons
 
-**`r.stream.order`** — Installed via official OSGeo Addons repository. _No version pinning_ — a rebuild on a different date could install a different addon version with no build-time indication.
+**`r.stream.order`** — Installed via official OSGeo Addons repository. *No version pinning* — a rebuild on a different date could install a different addon version with no build-time indication.
 
-**`r.stream.basins`** — Installed from a **custom fork** (`mastershubham/grass-addons`, branch `grass8`), not the official OSGeo repository. _Pinned to mutable branch, not commit/tag_ — a future push to `grass8` silently changes what gets installed. _Not documented why this fork is used_ — should add an inline comment explaining the rationale.
+**`r.stream.basins`** — Installed from a **custom fork** (`mastershubham/grass-addons`, branch `grass8`), not the official OSGeo repository. *Pinned to mutable branch, not commit/tag* — a future push to `grass8` silently changes what gets installed. *Not documented why this fork is used* — should add an inline comment explaining the rationale.
 
-_Reproducibility risk:_ Both addons depend on external sources that could change or disappear. For production deployments, recommend pinning to specific commit SHAs or tagged releases.
+*Reproducibility risk:* Both addons depend on external sources that could change or disappear. For production deployments, recommend pinning to specific commit SHAs or tagged releases.
 
 #### Python Environment
 
@@ -466,67 +446,57 @@ Uses a `venv` with `--system-site-packages` — deliberately lets the venv inher
 
 All results written to the `--output` directory:
 
-|File|Type|Description|
-|---|---|---|
-|`dem_conditioned.tif`|GeoTIFF|Hydrologically conditioned DEM (depressions filled)|
-|`natural_depressions.tif`|GeoTIFF|Sink depth raster (diagnostic only)|
-|`flow_acc.tif`|GeoTIFF|Flow accumulation (count of contributing upstream cells)|
-|`flow_direction.tif`|GeoTIFF|D8 flow direction per cell (1–8)|
-|`streams_raster.tif`|GeoTIFF|Binary stream network (cells above threshold)|
-|`strahler_order.tif`|GeoTIFF|Strahler stream order (1, 2, 3, ...)|
-|`shreve_order.tif`|GeoTIFF|Shreve/magnitude stream order|
-|`catchment_stream_order.tif`|GeoTIFF|Strahler order per grid cell (which order you drain into)|
-|`micro_watersheds.tif`|GeoTIFF|Merged micro-watershed raster (integer basin IDs)|
-|`catchment_area_m2.tif`|GeoTIFF|Contributing area per cell in m²|
-|`watersheds.geojson`|GeoJSON|Basin polygons with attributes: `basin_id`, `downstream_id`, `upstream_ids`, `flow_direction`|
-|`pour_points.geojson`|GeoJSON|Basin outlet points|
-|`mws_connectivity.geojson`|GeoJSON|Basin drainage graph (LineString from each basin centroid to downstream neighbor)|
+| File | Type | Description |
+|------|------|---|
+| `dem_conditioned.tif` | GeoTIFF | Hydrologically conditioned DEM (depressions filled) |
+| `natural_depressions.tif` | GeoTIFF | Sink depth raster (diagnostic only) |
+| `flow_acc.tif` | GeoTIFF | Flow accumulation (count of contributing upstream cells) |
+| `flow_direction.tif` | GeoTIFF | D8 flow direction per cell (1–8) |
+| `streams_raster.tif` | GeoTIFF | Binary stream network (cells above threshold) |
+| `strahler_order.tif` | GeoTIFF | Strahler stream order (1, 2, 3, ...) |
+| `shreve_order.tif` | GeoTIFF | Shreve/magnitude stream order |
+| `catchment_stream_order.tif` | GeoTIFF | Strahler order per grid cell (which order you drain into) |
+| `micro_watersheds.tif` | GeoTIFF | Merged micro-watershed raster (integer basin IDs) |
+| `catchment_area_m2.tif` | GeoTIFF | Contributing area per cell in m² |
+| `watersheds.geojson` | GeoJSON | Basin polygons with attributes: `basin_id`, `downstream_id`, `upstream_ids`, `flow_direction` |
+| `pour_points.geojson` | GeoJSON | Basin outlet points |
+| `mws_connectivity.geojson` | GeoJSON | Basin drainage graph (LineString from each basin centroid to downstream neighbor) |
 
 ---
 
 ## Key Concepts
 
 ### Digital Elevation Model (DEM)
-
 A raster grid where each cell stores a ground elevation value. Pipeline sources 30m global DEMs from OpenTopography, supporting 7 alternatives ranging from 15m to 90m resolution.
 
 ### D8 Flow Direction
-
 The deterministic 8-neighbor flow model: water flows from each cell entirely to whichever of its 8 neighbors has the steepest downhill gradient. Industry standard, computationally simple, and widely validated in peer-reviewed literature. Computed by GRASS's `r.watershed` and `r.stream.extract`.
 
 **⚠️ Important:** Two independent D8 direction rasters exist with different encodings:
-
 - `flow_dir_watershed` (from `r.watershed`) — used by `merge_small_watersheds`, `compute_pour_points`, `compute_mws_connectivity`
 - `flow_dir_st` (from `r.stream.extract`) — used by `compute_catchments_with_stream_order` (fed to `r.stream.basins`)
 
 Mixing these rasters causes silent hydrological errors. Functions are encoding-specific and will produce nonsense if given the wrong direction raster.
 
 ### Flow Accumulation
-
 For each cell, the count of all upstream cells whose D8 flow path passes through it. High-accumulation cells = streams/channels; low values = hillslopes. Physical units: after conversion via `compute_catchment_area`, units are m² (contributing area).
 
 ### Stream Extraction Threshold
-
 A user-tuned parameter (`--threshold`, default 100 cells) determines which cells are classified as "stream" vs. "hillslope." Lower thresholds produce denser, headwater-inclusive networks; higher thresholds capture only major channels. Different from `HYPER_PARAM` (1200 cells, governs initial micro-watershed segmentation). Two independent thresholds, similar naming — easy to confuse.
 
 ### Strahler Stream Order
-
 Hierarchical ranking: headwater streams = order 1; when two equal-order streams merge, the result increments by one order (order only increases at confluences of equal-order tributaries). Correlates loosely with stream size/discharge. Widely used in peer-reviewed hydrology.
 
 ### Shreve Order (Magnitude)
-
 Additive alternative: every confluence sums the orders of its tributaries. More sensitive to total upstream network complexity. Computed but not currently propagated to final outputs.
 
 ### Micro-watershed Merging
-
-`r.watershed` produces an initial fine-grained basin segmentation. Many basins are too small to be practically useful. The `merge_small_watersheds()` function iteratively consolidates any basin below `--min_watershed_size` (hectares) into a hydrologically appropriate neighbor — preferring downstream basin, falling back to largest upstream basin at true outlets. Repeats until all basins meet threshold or no valid merge target remains.
+`r.watershed` produces an initial fine-grained basin segmentation. Many basins are too small to be practically useful. The `merge_small_watersheds()` function iteratively consolidates any basin below `--min_watershed_size` (hectares) into a hydrologically appropriate neighbor — preferring downstream basin, falling back to largest upstream basin at true outlets. A merge is skipped if it would make the target basin exceed 1,500 hectares. Repeats until all basins meet the minimum threshold or no valid merge target remains; the maximum-size limit can therefore leave a basin below the minimum.
 
 ### Pour Point
-
 The single outlet cell of a basin — the boundary cell through which all contributing flow exits, identified as the maximum-accumulation boundary cell whose downstream neighbor lies outside the basin. Computed in `compute_pour_points()` and reused as anchor points for basin connectivity graph construction.
 
 ### Basin Connectivity Graph
-
 Given each basin's pour point and D8 direction, identifies the immediate downstream basin (if any), yielding a directed edge in a basin-adjacency graph. Single-hop local determination; assumes pour points are correctly defined as immediate-boundary cells.
 
 ---
@@ -535,9 +505,7 @@ Given each basin's pour point and D8 direction, identifies the immediate downstr
 
 ### Build Locally
 
-bash
-
-```
+```bash
 git clone https://github.com/mastershubham/hydro_stack
 cd hydro_stack
 docker build -t hydro-pipeline:dev .
@@ -545,9 +513,7 @@ docker build -t hydro-pipeline:dev .
 
 ### Run Container (Interactive)
 
-bash
-
-```
+```bash
 docker run -it \
   -v $(pwd):$(pwd) \
   -w $(pwd) \
@@ -562,16 +528,12 @@ python hydrological_analysis.py --shp ./data/boundary.shp --output ./results
 
 Requires system installations: GRASS GIS 8.x, GDAL 3.12+, Python 3.9+.
 
-bash
-
-```
+```bash
 pip install -r requirements.txt
 python hydrological_analysis.py --shp ./data/test_boundary.shp --output ./test_results
 ```
 
 ### Project Structure
-
-Code
 
 ```
 hydro_stack/
@@ -591,19 +553,18 @@ hydro_stack/
 ### Current Limitations
 
 1. **Global GRASS state mutation** — GRASS region and mask are mutable, shared state modified without consistent restoration between pipeline stages. High-risk coupling.
-    
+
 2. **Hardcoded configuration** — Many tunable parameters (buffer degrees for DEM download, retry counts, depression-filling algorithm, column allowlists) are scattered throughout code as constants rather than CLI-exposed. Difficult to experiment with alternatives.
-    
+
 3. **Two flow-direction encodings** — `flow_dir_watershed` vs. `flow_dir_st` with different encodings are threaded through different branches. Easy to mix up; mixing causes silent hydrological errors. Needs a reference table or unified representation.
-    
+
 4. **Scalability bottleneck** — `main()`'s per-basin attribute-update loop issues O(b·c) individual GRASS subprocess calls (b = basin count, c = columns). For >10k basins, wall-clock time dominated by subprocess overhead. Recommend CSV-join batching.
-    
+
 5. **No error recovery/checkpointing** — Full pipeline restart required on any failure, including slow DEM download and depression-filling steps.
-    
+
 6. **Unreproducible GRASS addons** — `r.stream.order` and `r.stream.basins` (custom fork) not pinned to specific versions; rebuild on different date could install different versions.
-    
+
 7. **API key security** — File-based API key storage (`~/.opentopography.txt`) persists only within container session, forcing re-entry on each run. Environment variable preferable but requires explicit user setup.
-    
 
 ### Suggested Future Work
 
@@ -626,16 +587,16 @@ hydro_stack/
 
 ### Third-Party Dependencies
 
-|Component|License|Role|
-|---|---|---|
-|**GRASS GIS**|GPL v2+|Hydrological raster analysis backend|
-|**GDAL**|MIT/X11|Raster I/O, reprojection, mosaic merging|
-|**RichDEM**|Apache 2.0|Depression-filling algorithm|
-|**Whitebox Workflows**|Apache 2.0|Sink depth diagnostic|
-|**GeoPandas**|BSD 3-Clause|Vector boundary handling|
-|**Rasterio**|BSD 3-Clause|Raster I/O, merging|
-|**Requests**|Apache 2.0|HTTP API calls to OpenTopography|
-|**Pyproj**|MIT|CRS/EPSG utilities|
+| Component | License | Role |
+|-----------|---------|------|
+| **GRASS GIS** | GPL v2+ | Hydrological raster analysis backend |
+| **GDAL** | MIT/X11 | Raster I/O, reprojection, mosaic merging |
+| **RichDEM** | Apache 2.0 | Depression-filling algorithm |
+| **Whitebox Workflows** | Apache 2.0 | Sink depth diagnostic |
+| **GeoPandas** | BSD 3-Clause | Vector boundary handling |
+| **Rasterio** | BSD 3-Clause | Raster I/O, merging |
+| **Requests** | Apache 2.0 | HTTP API calls to OpenTopography |
+| **Pyproj** | MIT | CRS/EPSG utilities |
 
 **Important:** GRASS GIS is GPL v2+. Invoked as external tool (subprocess), not statically linked. Docker image bundles GPL dependencies.
 
